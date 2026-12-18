@@ -416,17 +416,26 @@ handle_call(send_connect_packet, _From, #state{pending_connect_opts = Opts} = St
     %% Drop credentials from state before the send; a failure must not leave
     %% them lingering.
     State1 = State#state{pending_connect_opts = undefined},
-    Packet = amqtt_proto:encode_connect(Opts),
-    case send_packet(Packet, State1) of
-        {ok, State2} ->
-            {reply, ok, State2};
-        {error, Reason, State2} ->
-            %% Stop normal, not abnormal: we are linked to the caller via
-            %% start_link, and an abnormal exit would propagate a link signal
-            %% that kills a non-trap_exit caller before it can observe the
-            %% {error, _} reply.
-            close_connection(State2),
-            {stop, normal, {error, Reason}, State2#state{connection = undefined}}
+    try amqtt_proto:encode_connect(Opts) of
+        Packet ->
+            case send_packet(Packet, State1) of
+                {ok, State2} ->
+                    {reply, ok, State2};
+                {error, Reason, State2} ->
+                    %% Stop normal, not abnormal: we are linked to the caller via
+                    %% start_link, and an abnormal exit would propagate a link signal
+                    %% that kills a non-trap_exit caller before it can observe the
+                    %% {error, _} reply.
+                    close_connection(State2),
+                    {stop, normal, {error, Reason}, State2#state{connection = undefined}}
+            end
+    catch
+        error:_ ->
+            %% Invalid options. Do not let the exception escape: the crash
+            %% report would print both the state and the stacktrace
+            %% arguments, which hold the username and password.
+            close_connection(State1),
+            {stop, normal, {error, badarg}, State1#state{connection = undefined}}
     end;
 handle_call(disconnect, _From, State) ->
     _ = raw_send(amqtt_proto:encode_disconnect(), State),

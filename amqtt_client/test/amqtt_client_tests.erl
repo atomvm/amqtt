@@ -1119,6 +1119,39 @@ connect_send_failure_does_not_kill_caller_test_() ->
         ok
     end}.
 
+invalid_connect_opts_do_not_leak_credentials_test_() ->
+    %% A password given as a string cannot be encoded. connect/1 must
+    %% return an error without crashing the client: a crash report would
+    %% print the password from both the state and the stacktrace.
+    {timeout, ?TEST_TIMEOUT, fun() ->
+        {Listener, Port} = start_mock_broker(),
+        Self = self(),
+        Caller = spawn(fun() ->
+            Result = amqtt_client:connect(#{
+                host => "127.0.0.1",
+                port => Port,
+                client_id => <<"bad_opts">>,
+                username => <<"user">>,
+                password => "secret",
+                keep_alive_seconds => 0,
+                owner => Self
+            }),
+            Self ! {result, self(), Result},
+            timer:sleep(150)
+        end),
+        Ref = monitor(process, Caller),
+
+        ?ASSERT_RECEIVE({result, Caller, {error, badarg}}, ?RECV_TIMEOUT),
+        ?ASSERT_RECEIVE({'DOWN', Ref, process, Caller, normal}, ?RECV_TIMEOUT),
+
+        try
+            gen_tcp:close(Listener)
+        catch
+            _:_ -> ok
+        end,
+        ok
+    end}.
+
 %% -------------------------------------------------------------------
 %% Manual ACK
 %% -------------------------------------------------------------------
