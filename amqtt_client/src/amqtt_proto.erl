@@ -205,7 +205,9 @@ decode_remaining_length(_Bin, _Value, _Multiplier) ->
 %% UTF-8 String Helpers
 %% -------------------------------------------------------------------
 
-encode_utf8(Bin) when is_binary(Bin) ->
+%% The length prefix is 16 bits: a longer string cannot be framed, and
+%% `Len:16' would silently keep only the low 16 bits of its size.
+encode_utf8(Bin) when is_binary(Bin), byte_size(Bin) =< 65535 ->
     Len = byte_size(Bin),
     <<Len:16/big, Bin/binary>>.
 

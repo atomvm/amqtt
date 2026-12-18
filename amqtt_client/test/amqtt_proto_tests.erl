@@ -74,6 +74,39 @@ remaining_length_roundtrip_test() ->
         Ns
     ).
 
+encode_publish_topic_max_length_test() ->
+    Topic = binary:copy(<<"a">>, 65535),
+    Encoded = iolist_to_binary(amqtt_proto:encode_publish(#{topic => Topic, message => <<"m">>})),
+    ?assertMatch(
+        {ok, {publish, #{topic := Topic, message := <<"m">>}}, <<>>},
+        amqtt_proto:decode(Encoded)
+    ).
+
+encode_publish_topic_too_long_test() ->
+    Topic = <<"abc", (binary:copy(<<"x">>, 65536))/binary>>,
+    ?assertError(
+        function_clause,
+        amqtt_proto:encode_publish(#{topic => Topic, message => <<"m">>, qos => 1, packet_id => 1})
+    ).
+
+encode_connect_password_too_long_test() ->
+    ?assertError(
+        function_clause,
+        amqtt_proto:encode_connect(#{
+            client_id => <<"c">>,
+            username => <<"u">>,
+            password => binary:copy(<<"p">>, 65536)
+        })
+    ).
+
+encode_subscribe_topic_too_long_test() ->
+    ?assertError(
+        function_clause,
+        amqtt_proto:encode_subscribe(#{
+            packet_id => 1, topics => [{binary:copy(<<"t">>, 65536), 0}]
+        })
+    ).
+
 %% -------------------------------------------------------------------
 %% CONNECT
 %% -------------------------------------------------------------------
