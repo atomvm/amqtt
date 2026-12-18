@@ -431,7 +431,8 @@ handle_call(send_connect_packet, _From, #state{pending_connect_opts = Opts} = St
 handle_call(disconnect, _From, State) ->
     _ = raw_send(amqtt_proto:encode_disconnect(), State),
     close_connection(State),
-    {stop, normal, ok, cancel_all_timers(State#state{connection = undefined, connected = false})};
+    State1 = reply_pending_with_error(closed, State),
+    {stop, normal, ok, cancel_all_timers(State1#state{connection = undefined, connected = false})};
 handle_call(_Req, _From, #state{connected = false} = State) ->
     {reply, {error, not_connected}, State};
 handle_call({publish, Topic, Message, QoS, Opts}, From, State) ->
@@ -548,7 +549,8 @@ handle_info(
     } = State
 ) ->
     Owner ! {mqtt, self(), disconnected, #{}},
-    {stop, normal, cancel_all_timers(State#state{connection = undefined, connected = false})};
+    State1 = reply_pending_with_error(closed, State),
+    {stop, normal, cancel_all_timers(State1#state{connection = undefined, connected = false})};
 handle_info(
     {ErrorTag, _Sock, Reason},
     #state{
@@ -578,7 +580,8 @@ handle_info(
 ) ->
     _ = raw_send(amqtt_proto:encode_disconnect(), State),
     close_connection(State),
-    {stop, normal, cancel_all_timers(State#state{connection = undefined, connected = false})};
+    State1 = reply_pending_with_error(closed, State),
+    {stop, normal, cancel_all_timers(State1#state{connection = undefined, connected = false})};
 handle_info(_Info, State) ->
     {noreply, State}.
 

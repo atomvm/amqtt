@@ -269,6 +269,61 @@ tcp_closed_notifies_owner_test_() ->
         ok
     end}.
 
+tcp_closed_replies_to_pending_request_test_() ->
+    %% A caller blocked in publish/4 must get {error, closed} when the
+    %% broker closes the connection, not an exit from gen_server:call.
+    {timeout, ?TEST_TIMEOUT, fun() ->
+        {Listener, Port} = start_mock_broker(),
+        Client = connect_and_handshake(Port, <<"c">>),
+        BrokerSocket = accept(Listener),
+        _ConnectData = recv_packet(BrokerSocket),
+        send_connack(BrokerSocket),
+        ?ASSERT_RECEIVE({mqtt, Client, connack, _}, ?RECV_TIMEOUT),
+
+        PubAsync = async_call(fun() ->
+            amqtt_client:publish(Client, <<"t">>, <<"m">>, 1)
+        end),
+        _PubData = recv_packet(BrokerSocket),
+
+        gen_tcp:close(BrokerSocket),
+
+        ?assertEqual({error, closed}, await(PubAsync, 2000)),
+        ?ASSERT_RECEIVE({mqtt, Client, disconnected, #{}}, ?RECV_TIMEOUT),
+
+        try
+            gen_tcp:close(Listener)
+        catch
+            _:_ -> ok
+        end,
+        ok
+    end}.
+
+disconnect_replies_to_pending_request_test_() ->
+    {timeout, ?TEST_TIMEOUT, fun() ->
+        {Listener, Port} = start_mock_broker(),
+        Client = connect_and_handshake(Port, <<"c">>),
+        BrokerSocket = accept(Listener),
+        _ConnectData = recv_packet(BrokerSocket),
+        send_connack(BrokerSocket),
+        ?ASSERT_RECEIVE({mqtt, Client, connack, _}, ?RECV_TIMEOUT),
+
+        SubAsync = async_call(fun() ->
+            amqtt_client:subscribe(Client, [{<<"t">>, 1}])
+        end),
+        _SubData = recv_packet(BrokerSocket),
+
+        ok = amqtt_client:disconnect(Client),
+
+        ?assertEqual({error, closed}, await(SubAsync, 2000)),
+
+        try
+            gen_tcp:close(Listener)
+        catch
+            _:_ -> ok
+        end,
+        ok
+    end}.
+
 %% -------------------------------------------------------------------
 %% Ping
 %% -------------------------------------------------------------------
