@@ -244,6 +244,27 @@ disconnect_sends_packet_and_stops_test_() ->
         ok
     end}.
 
+connect_with_binary_host_test_() ->
+    {timeout, ?TEST_TIMEOUT, fun() ->
+        {Listener, Port} = start_mock_broker(),
+        {ok, Client} = amqtt_client:connect(#{
+            host => <<"127.0.0.1">>,
+            port => Port,
+            client_id => <<"binary_host">>,
+            keep_alive_seconds => 0
+        }),
+        BrokerSocket = accept(Listener),
+        ConnectData = recv_packet(BrokerSocket),
+        ?assertMatch(
+            {ok, {connect, #{client_id := <<"binary_host">>}}, <<>>},
+            amqtt_proto:decode(ConnectData)
+        ),
+        send_connack(BrokerSocket),
+        ?ASSERT_RECEIVE({mqtt, Client, connack, #{return_code := 0}}, ?RECV_TIMEOUT),
+
+        cleanup(Listener, Client)
+    end}.
+
 %% -------------------------------------------------------------------
 %% TCP Closed
 %% -------------------------------------------------------------------

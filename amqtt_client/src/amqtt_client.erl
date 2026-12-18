@@ -593,7 +593,7 @@ terminate(_Reason, State) ->
 %% -------------------------------------------------------------------
 
 open_connection(#{transport := ssl} = Opts) ->
-    Host = maps:get(host, Opts),
+    Host = connect_host(maps:get(host, Opts)),
     Port = maps:get(port, Opts, 8883),
     SslOpts = maps:get(ssl_opts, Opts, []),
     ssl:start(),
@@ -604,13 +604,20 @@ open_connection(#{transport := ssl} = Opts) ->
 open_connection(#{transport := {Module, Connection}}) ->
     {ok, Module, Connection};
 open_connection(Opts) ->
-    Host = maps:get(host, Opts),
+    Host = connect_host(maps:get(host, Opts)),
     Port = maps:get(port, Opts, 1883),
     Active = maps:get(active, Opts, true),
     case gen_tcp:connect(Host, Port, [{active, Active}, binary]) of
         {ok, Socket} -> {ok, gen_tcp, Socket};
         {error, _} = Err -> Err
     end.
+
+%% connect_opts() accepts the host as a binary, but gen_tcp:connect/3 and
+%% ssl:connect/3 (on OTP and on AtomVM) only take a hostname as a string.
+connect_host(Host) when is_binary(Host) ->
+    binary_to_list(Host);
+connect_host(Host) ->
+    Host.
 
 close_connection(#state{connection = undefined}) ->
     ok;
