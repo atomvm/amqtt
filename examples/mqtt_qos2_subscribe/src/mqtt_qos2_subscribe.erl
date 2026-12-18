@@ -73,7 +73,7 @@ run() ->
     catch
         _:_ -> ok
     end,
-    io:format("processed ~p QoS 2 message(s)~n", [Received]),
+    io:format("processed ~p message(s)~n", [Received]),
     ok.
 
 receive_loop(_Client, Count, _Deadline) when Count >= ?MAX_MESSAGES ->
@@ -86,13 +86,20 @@ receive_loop(Client, Count, Deadline) ->
             Count;
         false ->
             receive
-                {mqtt, Client, publish, #{
-                    topic := Topic, message := Payload, packet_id := PacketId, qos := 2
-                }} ->
-                    io:format("[QoS2] ~s: ~p (packet_id=~p)~n", [Topic, Payload, PacketId]),
-                    ok = amqtt_client:ack(Client, PacketId),
+                {mqtt, Client, publish, #{topic := Topic, message := Payload, qos := QoS} = Msg} ->
+                    io:format("[QoS~p] ~s: ~p~n", [QoS, Topic, Payload]),
+                    ok = ack(Client, Msg),
                     receive_loop(Client, Count + 1, Deadline)
             after Remaining ->
                 Count
             end
     end.
+
+%% A QoS 2 subscription also delivers messages published at QoS 0 or 1,
+%% at that QoS. With auto_ack => false every QoS 1 and QoS 2 message has
+%% to be acked, otherwise the broker stops sending once its in-flight
+%% window is full.
+ack(Client, #{packet_id := PacketId}) ->
+    amqtt_client:ack(Client, PacketId);
+ack(_Client, _QoS0Msg) ->
+    ok.
